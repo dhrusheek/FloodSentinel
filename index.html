@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>FloodSentinel — Real-Time Monitoring</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;500;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet"/>
+
+<style>
+:root{
+  --bg:#0b0e14;
+  --surface:#111621;
+  --surface2:#161d2b;
+  --border:#1e2a3d;
+  --border2:#243347;
+  --text:#e8edf5;
+  --muted:#5b6a82;
+  --accent:#1a8cff;
+  --accent2:#00c8a0;
+  --warn:#f59e0b;
+  --danger:#ef4444;
+  --danger-bg:rgba(239,68,68,0.08);
+  --danger-border:rgba(239,68,68,0.25);
+  --safe-bg:rgba(0,200,160,0.07);
+  --safe-border:rgba(0,200,160,0.2);
+  --warn-bg:rgba(245,158,11,0.08);
+  --warn-border:rgba(245,158,11,0.25);
+  --radius:12px;
+  --mono:'DM Mono', monospace;
+  --display:'Syne', sans-serif;
+  --body:'Inter', sans-serif;
+}
+
+*{box-sizing:border-box;margin:0;padding:0;}
+
+body{
+  background:var(--bg);
+  font-family:var(--body);
+  color:var(--text);
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ── dot grid bg ── */
+body::before{
+  content:'';
+  position:fixed;
+  inset:0;
+  background-image:radial-gradient(circle, rgba(26,140,255,0.06) 1px, transparent 1px);
+  background-size:28px 28px;
+  pointer-events:none;
+  z-index:0;
+}
+
+.page{position:relative;z-index:1;padding:28px 24px 48px;}
+
+/* ── TOP BAR ── */
+.topbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  max-width:1180px;
+  margin:0 auto 28px;
+}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.brand-icon{
+  width:36px;height:36px;
+  background:linear-gradient(135deg,#1a8cff22,#00c8a022);
+  border:1px solid var(--border2);
+  border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+}
+.brand-icon svg{width:18px;height:18px;}
+.brand-name{
+  font-family:var(--display);
+  font-size:18px;font-weight:700;
+  letter-spacing:-0.3px;
+  color:var(--text);
+}
+.brand-sub{
+  font-size:11px;color:var(--muted);
+  font-family:var(--mono);
+  letter-spacing:0.5px;
+  text-transform:uppercase;
+}
+
+.conn-pill{
+  display:flex;align-items:center;gap:7px;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:999px;
+  padding:6px 14px;
+  font-size:12px;
+  font-family:var(--mono);
+  color:var(--muted);
+  transition:all .3s;
+}
+.conn-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:var(--muted);
+  transition:background .3s;
+}
+.conn-pill.connected .conn-dot{
+  background:var(--accent2);
+  box-shadow:0 0 6px var(--accent2);
+  animation:pulse-dot 2s infinite;
+}
+.conn-pill.connected{color:var(--accent2);border-color:rgba(0,200,160,0.2);}
+.conn-pill.error .conn-dot{background:var(--danger);}
+.conn-pill.error{color:var(--danger);border-color:var(--danger-border);}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── MAIN GRID ── */
+.grid{
+  display:grid;
+  grid-template-columns:340px 1fr;
+  gap:20px;
+  max-width:1180px;
+  margin:0 auto;
+  align-items:start;
+}
+@media(max-width:900px){.grid{grid-template-columns:1fr;}}
+
+/* ── CARD BASE ── */
+.card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  overflow:hidden;
+}
+.card-header{
+  padding:18px 20px 14px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.card-title{
+  font-family:var(--display);
+  font-size:13px;font-weight:600;
+  letter-spacing:0.8px;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+.card-body{padding:20px;}
+
+/* ── STATUS BADGE ── */
+.status-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 10px;
+  border-radius:6px;
+  font-family:var(--mono);
+  font-size:11px;font-weight:500;
+  text-transform:uppercase;
+  letter-spacing:0.5px;
+  transition:all .4s;
+}
+.badge-safe{background:rgba(0,200,160,.12);color:var(--accent2);border:1px solid rgba(0,200,160,.25);}
+.badge-warn{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-border);}
+.badge-danger{background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-border);animation:badge-pulse 1.5s infinite;}
+@keyframes badge-pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,0.3)}50%{box-shadow:0 0 0 6px rgba(239,68,68,0)}}
+
+/* ── BIG STATUS ── */
+.status-hero{
+  padding:24px 20px;
+  text-align:center;
+  border-bottom:1px solid var(--border);
+  position:relative;
+  overflow:hidden;
+  min-height:160px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transition:all .5s;
+}
+.status-hero::before{
+  content:'';
+  position:absolute;
+  inset:0;
+  opacity:0;
+  transition:opacity .5s;
+  pointer-events:none;
+}
+.status-hero.is-safe::before{background:radial-gradient(ellipse at center,rgba(0,200,160,0.06) 0%,transparent 70%);}
+.status-hero.is-warn::before{background:radial-gradient(ellipse at center,rgba(245,158,11,0.08) 0%,transparent 70%);}
+.status-hero.is-danger::before{background:radial-gradient(ellipse at center,rgba(239,68,68,0.1) 0%,transparent 70%);}
+.status-hero.is-safe::before,.status-hero.is-warn::before,.status-hero.is-danger::before{opacity:1;}
+
+.status-icon{
+  width:56px;height:56px;
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  margin:0 auto 14px;
+  transition:all .4s;
+  background:rgba(91,106,130,.12);
+  border:1px solid var(--border2);
+}
+.status-icon svg{width:26px;height:26px;}
+.is-safe .status-icon{background:rgba(0,200,160,.1);border-color:rgba(0,200,160,.25);}
+.is-warn .status-icon{background:var(--warn-bg);border-color:var(--warn-border);}
+.is-danger .status-icon{background:var(--danger-bg);border-color:var(--danger-border);animation:icon-shake 0.5s ease 0s 1;}
+@keyframes icon-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+
+.status-label{
+  font-family:var(--display);
+  font-size:26px;font-weight:700;
+  letter-spacing:-0.5px;
+  transition:color .4s;
+  color:var(--text);
+}
+.is-safe .status-label{color:var(--accent2);}
+.is-warn .status-label{color:var(--warn);}
+.is-danger .status-label{color:var(--danger);}
+.status-sub{font-size:12px;color:var(--muted);margin-top:4px;font-family:var(--mono);}
+
+/* ── METRIC ROWS ── */
+.metrics{padding:16px 20px;display:flex;flex-direction:column;gap:10px;}
+.metric-row{
+  display:flex;align-items:center;justify-content:space-between;
+}
+.metric-label{font-size:12px;color:var(--muted);font-family:var(--mono);}
+.metric-value{font-size:13px;font-weight:500;font-family:var(--mono);color:var(--text);}
+
+.level-bar{
+  width:100%;height:6px;
+  background:var(--border2);
+  border-radius:999px;
+  overflow:hidden;
+  margin-top:3px;
+}
+.level-fill{
+  height:100%;
+  border-radius:999px;
+  background:var(--accent2);
+  transition:width .6s cubic-bezier(.4,0,.2,1),background .4s;
+  width:0%;
+}
+.level-fill.warn{background:var(--warn);}
+.level-fill.danger{background:var(--danger);}
+
+/* ── RSSI SIGNAL INDICATOR ── */
+.rssi-bars{display:flex;align-items:flex-end;gap:2px;height:14px;}
+.rssi-bars span{
+  width:3px;border-radius:1px;
+  background:var(--border2);
+  transition:background .4s;
+  display:block;
+}
+.rssi-bars span:nth-child(1){height:4px;}
+.rssi-bars span:nth-child(2){height:7px;}
+.rssi-bars span:nth-child(3){height:10px;}
+.rssi-bars span:nth-child(4){height:14px;}
+.rssi-bars.sig1 span:nth-child(1){background:var(--danger);}
+.rssi-bars.sig2 span:nth-child(1),.rssi-bars.sig2 span:nth-child(2){background:var(--warn);}
+.rssi-bars.sig3 span:nth-child(1),.rssi-bars.sig3 span:nth-child(2),.rssi-bars.sig3 span:nth-child(3){background:var(--accent);}
+.rssi-bars.sig4 span{background:var(--accent2);}
+
+/* ── DISTANCE / FLOOD ZONE TAG ── */
+.zone-tag{
+  display:inline-flex;align-items:center;gap:6px;
+  font-family:var(--mono);font-size:12px;
+  padding:3px 10px;border-radius:6px;
+  background:rgba(26,140,255,.1);
+  color:var(--accent);
+  border:1px solid rgba(26,140,255,.2);
+}
+
+/* ── NOTIFICATION ── */
+#flood-notification{
+  display:none;
+  position:relative;
+  margin:20px 20px 0;
+  background:rgba(239,68,68,0.06);
+  border:1px solid var(--danger-border);
+  border-radius:10px;
+  padding:16px;
+  animation:notif-in .4s cubic-bezier(.4,0,.2,1);
+  overflow:hidden;
+}
+#flood-notification::before{
+  content:'';
+  position:absolute;
+  left:0;top:0;bottom:0;width:3px;
+  background:var(--danger);
+  border-radius:3px 0 0 3px;
+}
+.notif-scan{
+  position:absolute;
+  inset:0;
+  background:linear-gradient(90deg,transparent 0%,rgba(239,68,68,0.05) 50%,transparent 100%);
+  animation:scan 2.5s linear infinite;
+  pointer-events:none;
+}
+@keyframes scan{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@keyframes notif-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+
+.notif-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
+.notif-left{display:flex;align-items:flex-start;gap:12px;}
+.notif-icon-wrap{
+  width:36px;height:36px;flex-shrink:0;
+  background:rgba(239,68,68,.15);
+  border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(239,68,68,.25);
+}
+.notif-icon-wrap svg{width:18px;height:18px;}
+.notif-title{
+  font-family:var(--display);
+  font-size:14px;font-weight:600;
+  color:var(--danger);
+  margin-bottom:2px;
+}
+.notif-body{font-size:12px;color:rgba(239,68,68,0.7);line-height:1.5;}
+.notif-meta{
+  display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;
+}
+.notif-chip{
+  font-family:var(--mono);font-size:11px;
+  padding:2px 8px;border-radius:4px;
+  background:rgba(239,68,68,.1);
+  color:rgba(239,68,68,.75);
+  border:1px solid rgba(239,68,68,.15);
+}
+.notif-ack{
+  background:none;border:1px solid var(--danger-border);
+  color:var(--danger);border-radius:6px;
+  padding:5px 10px;cursor:pointer;
+  font-size:11px;font-family:var(--mono);
+  white-space:nowrap;flex-shrink:0;
+  transition:all .2s;
+}
+.notif-ack:hover{background:var(--danger-bg);}
+
+.notif-timer{
+  font-family:var(--mono);font-size:11px;
+  color:rgba(239,68,68,.55);
+  margin-top:8px;
+}
+
+/* ── DEVICE DETAIL ── */
+.device-section{padding:16px 20px 0;}
+.device-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:9px 0;
+  border-bottom:1px solid var(--border);
+}
+.device-row:last-child{border-bottom:none;}
+.device-k{font-size:12px;color:var(--muted);font-family:var(--mono);}
+.device-v{font-size:12px;color:var(--text);font-family:var(--mono);display:flex;align-items:center;gap:8px;}
+
+/* ── RIGHT PANEL ── */
+.right-col{display:flex;flex-direction:column;gap:20px;}
+
+/* ── SPARKLINE ── */
+.sparkline-wrap{
+  padding:20px 20px 0;
+}
+.sparkline-label{font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;}
+#spark-canvas{width:100%;height:80px;display:block;}
+
+/* ── LOG PANEL ── */
+.log-toggle{
+  background:none;border:none;cursor:pointer;
+  display:flex;align-items:center;gap:6px;
+  font-family:var(--mono);font-size:11px;text-transform:uppercase;
+  letter-spacing:.5px;color:var(--muted);padding:0;
+  transition:color .2s;
+}
+.log-toggle:hover{color:var(--text);}
+.log-toggle-icon{
+  width:14px;height:14px;
+  display:flex;align-items:center;justify-content:center;
+  transition:transform .25s;
+}
+.log-toggle-icon.open{transform:rotate(180deg);}
+
+.log-container{
+  max-height:0;
+  overflow:hidden;
+  transition:max-height .35s cubic-bezier(.4,0,.2,1);
+}
+.log-container.open{max-height:420px;}
+
+.log-inner{
+  height:380px;
+  overflow-y:auto;
+  padding:12px;
+  scrollbar-width:thin;
+  scrollbar-color:var(--border2) transparent;
+}
+.log-inner::-webkit-scrollbar{width:4px;}
+.log-inner::-webkit-scrollbar-track{background:transparent;}
+.log-inner::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+
+.log-entry{
+  display:flex;gap:10px;
+  padding:5px 0;
+  border-bottom:1px solid rgba(30,42,61,.6);
+  font-size:11px;
+  line-height:1.5;
+  animation:log-slide .2s ease;
+}
+@keyframes log-slide{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+.log-ts{color:var(--muted);font-family:var(--mono);flex-shrink:0;min-width:64px;}
+.log-msg{color:rgba(232,237,245,.65);font-family:var(--mono);}
+.log-entry.log-alert .log-msg{color:var(--danger);}
+.log-entry.log-connect .log-msg{color:var(--accent2);}
+.log-entry.log-warn .log-msg{color:var(--warn);}
+
+/* ── STATS ROW ── */
+.stats-row{
+  display:grid;grid-template-columns:repeat(3,1fr);
+  gap:12px;
+  padding:16px 20px;
+  border-top:1px solid var(--border);
+}
+.stat-cell{text-align:center;}
+.stat-num{
+  font-family:var(--mono);font-size:20px;font-weight:500;
+  color:var(--text);
+  transition:color .3s;
+}
+.stat-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:2px;}
+
+/* ── LAST SEEN ── */
+.last-seen{
+  padding:10px 20px 16px;
+  font-size:11px;color:var(--muted);font-family:var(--mono);
+  text-align:right;
+}
+
+/* ── FOOTER ── */
+.footer{
+  text-align:center;margin-top:32px;
+  font-size:11px;color:rgba(91,106,130,.4);font-family:var(--mono);
+  max-width:1180px;margin-left:auto;margin-right:auto;
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-icon">
+      <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M2 14c2-2 4-2 6 0s4 2 6 0" stroke="#1a8cff" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M2 10c2-2 4-2 6 0s4 2 6 0" stroke="#00c8a0" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M9 2v5" stroke="#1a8cff" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="9" cy="2" r="1.2" fill="#1a8cff"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-name">FloodSentinel</div>
+      <div class="brand-sub">v2.1 · ESP32 Receiver</div>
+    </div>
+  </div>
+  <div class="conn-pill" id="conn-pill">
+    <span class="conn-dot"></span>
+    <span id="conn-text">Connecting...</span>
+  </div>
+</div>
+
+<!-- MAIN GRID -->
+<div class="grid">
+
+  <!-- LEFT: DEVICE STATUS CARD -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Device Status</span>
+      <span class="status-badge badge-safe" id="status-badge">
+        <svg width="6" height="6" viewBox="0 0 6 6"><circle cx="3" cy="3" r="3" fill="currentColor"/></svg>
+        Monitoring
+      </span>
+    </div>
+
+    <!-- HERO STATE -->
+    <div class="status-hero is-safe" id="status-hero">
+      <div class="status-icon" id="status-icon">
+        <svg viewBox="0 0 26 26" fill="none" id="status-svg">
+          <!-- safe icon: shield/check -->
+          <path d="M13 3L4 7v6c0 5.25 3.85 10.15 9 11.35C18.15 23.15 22 18.25 22 13V7l-9-4z" stroke="#00c8a0" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M9 13l3 3 5-5" stroke="#00c8a0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="status-label" id="status-label">All Clear</div>
+      <div class="status-sub" id="status-sub">No flood conditions detected</div>
+    </div>
+
+    <!-- FLOOD NOTIFICATION -->
+    <div id="flood-notification">
+      <div class="notif-scan"></div>
+      <div class="notif-top">
+        <div class="notif-left">
+          <div class="notif-icon-wrap">
+            <svg viewBox="0 0 18 18" fill="none">
+              <path d="M9 2L1 15h16L9 2z" stroke="#ef4444" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M9 8v4M9 13.5v.5" stroke="#ef4444" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <div class="notif-title" id="notif-title">Flash Flood Detected</div>
+            <div class="notif-body" id="notif-body">Sensor readings exceed flood threshold. Immediate attention required.</div>
+            <div class="notif-meta">
+              <span class="notif-chip" id="notif-dist-chip" style="display:none">0m range</span>
+              <span class="notif-chip" id="notif-rssi-chip">Signal: --</span>
+              <span class="notif-chip" id="notif-score-chip" style="display:none">Score: --</span>
+            </div>
+            <div class="notif-timer" id="notif-timer"></div>
+          </div>
+        </div>
+        <button class="notif-ack" id="ack-btn">ACK</button>
+      </div>
+    </div>
+
+    <!-- METRICS -->
+    <div class="metrics">
+      <div class="metric-row">
+        <span class="metric-label">Water level</span>
+        <span class="metric-value" id="m-level">-- %</span>
+      </div>
+      <div class="level-bar"><div class="level-fill" id="level-fill"></div></div>
+
+      <div class="metric-row" style="margin-top:4px;">
+        <span class="metric-label">Raw sensor</span>
+        <span class="metric-value" id="m-raw">--</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-label">Model score</span>
+        <span class="metric-value" id="m-score">--</span>
+      </div>
+    </div>
+
+    <!-- STATS ROW -->
+    <div class="stats-row">
+      <div class="stat-cell">
+        <div class="stat-num" id="s-alerts">0</div>
+        <div class="stat-lbl">Alerts</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-num" id="s-packets">0</div>
+        <div class="stat-lbl">Packets</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-num" id="s-uptime">0m</div>
+        <div class="stat-lbl">Uptime</div>
+      </div>
+    </div>
+
+    <!-- DEVICE DETAILS -->
+    <div class="device-section">
+      <div class="device-row">
+        <span class="device-k">SIGNAL (RSSI)</span>
+        <span class="device-v">
+          <span id="rssi-bars" class="rssi-bars">
+            <span></span><span></span><span></span><span></span>
+          </span>
+          <span id="m-rssi">--</span> dBm
+        </span>
+      </div>
+      <div class="device-row">
+        <span class="device-k">DISTANCE</span>
+        <span class="device-v">
+          <span class="zone-tag" id="dist-zone" style="display:none">-- m</span>
+          <span id="m-dist">--</span>
+        </span>
+      </div>
+      <div class="device-row">
+        <span class="device-k">NODE IP</span>
+        <span class="device-v">192.168.239.71</span>
+      </div>
+      <div class="device-row">
+        <span class="device-k">PROTOCOL</span>
+        <span class="device-v">WebSocket / WS</span>
+      </div>
+    </div>
+
+    <div class="last-seen" id="last-seen">Last packet: --</div>
+  </div>
+
+  <!-- RIGHT: CHARTS + LOG -->
+  <div class="right-col">
+
+    <!-- SPARKLINE CARD -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Water Level History</span>
+        <span style="font-family:var(--mono);font-size:11px;color:var(--muted);">last 60 readings</span>
+      </div>
+      <div class="sparkline-wrap">
+        <canvas id="spark-canvas" height="80"></canvas>
+      </div>
+      <div style="padding:12px 20px 16px;display:flex;gap:16px;">
+        <span style="font-family:var(--mono);font-size:11px;color:var(--muted);">min: <span id="lh-min" style="color:var(--accent2)">--</span></span>
+        <span style="font-family:var(--mono);font-size:11px;color:var(--muted);">max: <span id="lh-max" style="color:var(--danger)">--</span></span>
+        <span style="font-family:var(--mono);font-size:11px;color:var(--muted);">avg: <span id="lh-avg" style="color:var(--accent)">--</span></span>
+      </div>
+    </div>
+
+    <!-- LOG CARD -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">System Logs</span>
+        <button class="log-toggle" id="log-toggle-btn">
+          <span id="log-count-badge" style="background:rgba(26,140,255,.12);color:var(--accent);border:1px solid rgba(26,140,255,.2);padding:1px 7px;border-radius:4px;font-size:10px;">0</span>
+          <span>Show</span>
+          <span class="log-toggle-icon" id="log-icon">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M3 5l4 4 4-4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+        </button>
+      </div>
+      <div class="log-container" id="log-container">
+        <div class="log-inner" id="log-feed"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="footer">FloodSentinel · ESP32 Real-Time Monitoring · All data is live from the sensor node</div>
+
+</div><!-- /page -->
+
+<script>
+/* ═══════════════════════════════════════
+   CONFIG
+═══════════════════════════════════════ */
+const WS_URL = "ws://192.168.239.71/ws";
+
+/* ═══════════════════════════════════════
+   STATE
+═══════════════════════════════════════ */
+let floodStart = null;
+let lastMsgTime = 0;
+let alertCount = 0;
+let packetCount = 0;
+let startTime = Date.now();
+let levelHistory = [];
+let logCount = 0;
+let logOpen = false;
+
+/* ═══════════════════════════════════════
+   ELEMENTS
+═══════════════════════════════════════ */
+const connPill    = document.getElementById("conn-pill");
+const connText    = document.getElementById("conn-text");
+const statusHero  = document.getElementById("status-hero");
+const statusLabel = document.getElementById("status-label");
+const statusSub   = document.getElementById("status-sub");
+const statusBadge = document.getElementById("status-badge");
+const statusSvg   = document.getElementById("status-svg");
+const floodNotif  = document.getElementById("flood-notification");
+const notifTitle  = document.getElementById("notif-title");
+const notifBody   = document.getElementById("notif-body");
+const notifTimer  = document.getElementById("notif-timer");
+const notifDistC  = document.getElementById("notif-dist-chip");
+const notifRssiC  = document.getElementById("notif-rssi-chip");
+const notifScoreC = document.getElementById("notif-score-chip");
+const ackBtn      = document.getElementById("ack-btn");
+const mLevel      = document.getElementById("m-level");
+const mRaw        = document.getElementById("m-raw");
+const mScore      = document.getElementById("m-score");
+const mRssi       = document.getElementById("m-rssi");
+const mDist       = document.getElementById("m-dist");
+const rssiBarsEl  = document.getElementById("rssi-bars");
+const distZone    = document.getElementById("dist-zone");
+const levelFill   = document.getElementById("level-fill");
+const lastSeen    = document.getElementById("last-seen");
+const sAlerts     = document.getElementById("s-alerts");
+const sPackets    = document.getElementById("s-packets");
+const sUptime     = document.getElementById("s-uptime");
+const lhMin       = document.getElementById("lh-min");
+const lhMax       = document.getElementById("lh-max");
+const lhAvg       = document.getElementById("lh-avg");
+const logFeed     = document.getElementById("log-feed");
+const logToggle   = document.getElementById("log-toggle-btn");
+const logIcon     = document.getElementById("log-icon");
+const logContainer= document.getElementById("log-container");
+const logCountBadge = document.getElementById("log-count-badge");
+
+/* ═══════════════════════════════════════
+   LOG TOGGLE
+═══════════════════════════════════════ */
+logToggle.addEventListener("click", () => {
+  logOpen = !logOpen;
+  logContainer.classList.toggle("open", logOpen);
+  logIcon.classList.toggle("open", logOpen);
+  logToggle.querySelector("span:nth-child(2)").textContent = logOpen ? "Hide" : "Show";
+});
+
+/* ═══════════════════════════════════════
+   SPARKLINE
+═══════════════════════════════════════ */
+const canvas = document.getElementById("spark-canvas");
+const ctx = canvas.getContext("2d");
+
+function drawSparkline() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.offsetWidth;
+  const H = canvas.offsetHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.scale(dpr, dpr);
+
+  ctx.clearRect(0, 0, W, H);
+  if (levelHistory.length < 2) return;
+
+  const data = levelHistory.slice(-60);
+  const mn = Math.min(...data);
+  const mx = Math.max(...data, 1);
+  const pad = 8;
+
+  const x = (i) => pad + (i / (data.length - 1)) * (W - pad * 2);
+  const y = (v) => H - pad - ((v - mn) / (mx - mn || 1)) * (H - pad * 2);
+
+  // fill
+  ctx.beginPath();
+  ctx.moveTo(x(0), y(data[0]));
+  for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
+  ctx.lineTo(x(data.length - 1), H);
+  ctx.lineTo(x(0), H);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  const last = data[data.length - 1];
+  const col = last > 70 ? "239,68,68" : last > 40 ? "245,158,11" : "0,200,160";
+  grad.addColorStop(0, `rgba(${col},0.18)`);
+  grad.addColorStop(1, `rgba(${col},0)`);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // line
+  ctx.beginPath();
+  ctx.moveTo(x(0), y(data[0]));
+  for (let i = 1; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
+  ctx.strokeStyle = `rgba(${col},0.8)`;
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  // threshold 70%
+  const ty = y(70);
+  ctx.beginPath();
+  ctx.setLineDash([4, 4]);
+  ctx.moveTo(pad, ty);
+  ctx.lineTo(W - pad, ty);
+  ctx.strokeStyle = "rgba(239,68,68,0.25)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // stats
+  if (data.length > 0) {
+    const sum = data.reduce((a, b) => a + b, 0);
+    lhMin.textContent = Math.min(...data).toFixed(0) + "%";
+    lhMax.textContent = Math.max(...data).toFixed(0) + "%";
+    lhAvg.textContent = (sum / data.length).toFixed(0) + "%";
+  }
+}
+
+/* ═══════════════════════════════════════
+   UPTIME
+═══════════════════════════════════════ */
+setInterval(() => {
+  const s = Math.floor((Date.now() - startTime) / 1000);
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  sUptime.textContent = h > 0 ? h + "h" : m + "m";
+}, 5000);
+
+/* ═══════════════════════════════════════
+   TIMER
+═══════════════════════════════════════ */
+setInterval(() => {
+  if (!floodStart) return;
+  const s = Math.floor((Date.now() - floodStart) / 1000);
+  notifTimer.textContent = "Active " + s + "s ago";
+
+  if (Date.now() - lastMsgTime > 40000) {
+    connPill.className = "conn-pill error";
+    connText.textContent = "No data >40s";
+  }
+}, 1000);
+
+/* ═══════════════════════════════════════
+   RSSI HELPER
+═══════════════════════════════════════ */
+function setRssi(val) {
+  const v = Number(val);
+  mRssi.textContent = isNaN(v) ? "--" : v;
+  rssiBarsEl.className = "rssi-bars";
+  if (isNaN(v)) return;
+  if (v > -55) rssiBarsEl.classList.add("sig4");
+  else if (v > -70) rssiBarsEl.classList.add("sig3");
+  else if (v > -80) rssiBarsEl.classList.add("sig2");
+  else rssiBarsEl.classList.add("sig1");
+
+  notifRssiC.textContent = "Signal: " + v + " dBm";
+  const qual = v > -55 ? "Strong" : v > -70 ? "Good" : v > -80 ? "Weak" : "Poor";
+  notifRssiC.title = qual;
+}
+
+/* ═══════════════════════════════════════
+   UI STATE MACHINE
+═══════════════════════════════════════ */
+function setState(kind, label, sub) {
+  statusHero.className = "status-hero is-" + kind;
+  statusLabel.textContent = label;
+  statusSub.textContent = sub;
+
+  statusBadge.className = "status-badge " +
+    (kind === "safe" ? "badge-safe" : kind === "warn" ? "badge-warn" : "badge-danger");
+  statusBadge.innerHTML = `<svg width="6" height="6" viewBox="0 0 6 6"><circle cx="3" cy="3" r="3" fill="currentColor"/></svg>` +
+    (kind === "safe" ? "Monitoring" : kind === "warn" ? "Caution" : "ALERT");
+
+  const icons = {
+    safe: `<path d="M13 3L4 7v6c0 5.25 3.85 10.15 9 11.35C18.15 23.15 22 18.25 22 13V7l-9-4z" stroke="#00c8a0" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 13l3 3 5-5" stroke="#00c8a0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+    warn: `<path d="M13 4L3 20h20L13 4z" stroke="#f59e0b" stroke-width="1.5" stroke-linejoin="round"/><path d="M13 10v5M13 16.5v.5" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round"/>`,
+    danger: `<path d="M2 14c2-2 4-2 6 0s4 2 6 0s4-2 6 0" stroke="#ef4444" stroke-width="1.5" stroke-linecap="round"/><path d="M2 10c2-2 4-2 6 0s4 2 6 0s4-2 6 0" stroke="#ef4444" stroke-width="1.5" stroke-linecap="round"/><path d="M2 18c2-2 4-2 6 0s4 2 6 0s4-2 6 0" stroke="#ef4444" stroke-width="1.5" stroke-linecap="round"/>`
+  };
+  statusSvg.innerHTML = icons[kind] || icons.safe;
+}
+
+/* ═══════════════════════════════════════
+   LOG HELPER
+═══════════════════════════════════════ */
+function addLog(text, kind) {
+  logCount++;
+  logCountBadge.textContent = logCount;
+  const ts = new Date().toLocaleTimeString("en-GB", { hour12: false });
+  const div = document.createElement("div");
+  div.className = "log-entry" + (kind ? " log-" + kind : "");
+  div.innerHTML = `<span class="log-ts">${ts}</span><span class="log-msg">${text}</span>`;
+  logFeed.prepend(div);
+}
+
+/* ═══════════════════════════════════════
+   PARSE HELPERS
+═══════════════════════════════════════ */
+function n(v) { return (v === undefined || v === null || v === "") ? NaN : Number(v); }
+
+function parseKV(line) {
+  const out = { raw_line: line };
+  const first = line.trim().split(/\s+/)[0];
+  if (first) out._tag = first;
+  const kvRe = /(\w+)=(".*?"|'.*?'|[^\s"]+)/g;
+  let m;
+  while ((m = kvRe.exec(line)) !== null) {
+    let val = m[2];
+    if ((val[0] === '"' && val.endsWith('"')) || (val[0] === "'" && val.endsWith("'")))
+      val = val.slice(1, -1);
+    out[m[1]] = /^[+-]?\d+(\.\d+)?$/.test(val) ? Number(val) : val;
+  }
+  return out;
+}
+
+function deriveStatus(obj) {
+  if (obj.status && obj.status.length) return obj.status;
+  if (obj.class) {
+    const cl = String(obj.class).toLowerCase();
+    if (cl.includes("flash") || cl.includes("flood")) return "Flash flood";
+    if (cl.includes("rain")) return "Rising — rain";
+    if (cl.includes("dry")) return "Dry";
+  }
+  const p = n(obj.pred);
+  if (!isNaN(p)) {
+    if (p === 0) return "Flash flood — model";
+    if (p === 1) return "Rising — rain";
+    if (p === 2) return "Dry";
+  }
+  const raw = n(obj.raw);
+  if (!isNaN(raw)) {
+    if (raw >= 2300) return "Submerged";
+    if (raw >= 2000) return "High water";
+    if (raw >= 1500) return "Wet";
+    if (raw === 0) return "Dry";
+  }
+  return "Uncertain";
+}
+
+function classToKind(obj) {
+  const cstr = obj.class ? String(obj.class).toLowerCase() : "";
+  if (cstr.includes("flash") || cstr.includes("flood")) return "danger";
+  if (cstr.includes("rain") || cstr.includes("rising")) return "warn";
+  if (cstr.includes("dry") || cstr.includes("normal")) return "safe";
+  const p = n(obj.pred);
+  if (!isNaN(p)) { if (p === 0) return "danger"; if (p === 1) return "warn"; if (p === 2) return "safe"; }
+  return "safe";
+}
+
+/* ═══════════════════════════════════════
+   PROCESS MESSAGE
+═══════════════════════════════════════ */
+function processMessage(obj) {
+  packetCount++;
+  sPackets.textContent = packetCount;
+  lastMsgTime = Date.now();
+  lastSeen.textContent = "Last packet: " + new Date().toLocaleTimeString("en-GB", { hour12: false });
+
+  const raw = !isNaN(n(obj.raw)) ? n(obj.raw) : NaN;
+  const pct = !isNaN(n(obj.pct)) ? n(obj.pct) : (!isNaN(raw) ? Math.round((raw / 3000) * 100) : NaN);
+  const score = n(obj.score);
+  const rssi = obj.rssi ?? obj.RSSI;
+  const dist = !isNaN(n(obj.distance)) ? n(obj.distance) : (!isNaN(n(obj.dist)) ? n(obj.dist) : NaN);
+
+  if (!isNaN(pct)) {
+    levelHistory.push(Math.min(100, Math.max(0, pct)));
+    if (levelHistory.length > 120) levelHistory.shift();
+    drawSparkline();
+    mLevel.textContent = pct + "%";
+    const fill = levelFill;
+    fill.style.width = Math.min(100, pct) + "%";
+    fill.className = "level-fill" + (pct > 70 ? " danger" : pct > 40 ? " warn" : "");
+  }
+  if (!isNaN(raw)) mRaw.textContent = raw;
+  if (!isNaN(score)) mScore.textContent = score.toFixed(3);
+  setRssi(rssi);
+
+  if (!isNaN(dist)) {
+    mDist.textContent = dist + " m";
+    distZone.textContent = dist + " m range";
+    distZone.style.display = "inline-flex";
+  }
+
+  const statusStr = deriveStatus(obj);
+  const kind = classToKind(obj);
+  const isAlert = obj.type === "flood_alert" || (obj._tag && String(obj._tag).toUpperCase().startsWith("ALERT")) || kind === "danger";
+
+  if (isAlert) {
+    alertCount++;
+    sAlerts.textContent = alertCount;
+    floodStart = floodStart || Date.now();
+
+    let bodyText = "Sensor readings exceed flood threshold.";
+    if (!isNaN(dist)) bodyText = "Flood detected within " + dist + "m of sensor. Immediate area at risk.";
+    else if (!isNaN(pct)) bodyText = "Water level at " + pct + "% — threshold exceeded.";
+
+    notifTitle.textContent = "Flash Flood Detected";
+    notifBody.textContent = bodyText;
+    if (!isNaN(dist)) { notifDistC.textContent = dist + "m range"; notifDistC.style.display = ""; }
+    if (!isNaN(score)) { notifScoreC.textContent = "Score: " + score.toFixed(3); notifScoreC.style.display = ""; }
+    floodNotif.style.display = "block";
+    setState("danger", "Flood Alert", statusStr);
+    addLog("FLOOD ALERT: " + statusStr + (isNaN(dist) ? "" : " @ " + dist + "m"), "alert");
+
+  } else if (kind === "warn") {
+    setState("warn", "Rising Level", statusStr);
+    addLog("CAUTION: " + statusStr, "warn");
+  } else {
+    setState("safe", "All Clear", statusStr);
+    addLog("DATA: raw=" + (isNaN(raw) ? "--" : raw) + " pct=" + (isNaN(pct) ? "--" : pct) + "% status=" + statusStr);
+  }
+}
+
+/* ═══════════════════════════════════════
+   WEBSOCKET
+═══════════════════════════════════════ */
+const socket = new WebSocket(WS_URL);
+
+socket.onopen = () => {
+  connPill.className = "conn-pill connected";
+  connText.textContent = "Connected";
+  addLog("WebSocket connected to " + WS_URL, "connect");
+};
+
+socket.onclose = () => {
+  connPill.className = "conn-pill error";
+  connText.textContent = "Disconnected";
+  addLog("WebSocket closed");
+};
+
+socket.onerror = () => {
+  connPill.className = "conn-pill error";
+  connText.textContent = "Error";
+  addLog("WebSocket error");
+};
+
+socket.onmessage = (event) => {
+  addLog("RX → " + String(event.data).slice(0, 80));
+  let obj = null;
+  if (typeof event.data === "string") {
+    try { obj = JSON.parse(event.data.trim()); }
+    catch (e) {
+      obj = parseKV(event.data);
+      if (obj._tag) {
+        const t = String(obj._tag).toUpperCase();
+        if (t.startsWith("ALERT")) obj.type = "flood_alert";
+        if (t.startsWith("DATA")) obj.type = "data";
+        if (t.startsWith("ACK")) obj.type = "ack";
+      }
+    }
+  }
+  if (obj) processMessage(obj);
+};
+
+/* ═══════════════════════════════════════
+   ACK / RESET
+═══════════════════════════════════════ */
+ackBtn.addEventListener("click", () => {
+  floodNotif.style.display = "none";
+  floodStart = null;
+  notifTimer.textContent = "";
+  setState("safe", "Acknowledged", "Alert cleared by operator");
+  addLog("Alert acknowledged by operator", "connect");
+});
+
+/* ═══════════════════════════════════════
+   STALE CHECK
+═══════════════════════════════════════ */
+setInterval(() => {
+  if (lastMsgTime > 0 && Date.now() - lastMsgTime > 40000) {
+    connPill.className = "conn-pill error";
+    connText.textContent = "No data >40s";
+  }
+}, 5000);
+
+/* resize observer for canvas */
+const ro = new ResizeObserver(() => drawSparkline());
+ro.observe(canvas);
+
+/* ═══════════════════════════════════════
+   DEMO SIMULATION (comment out in prod)
+═══════════════════════════════════════ */
+/* Uncomment to simulate live data during UI testing:
+let demo = 0;
+setInterval(() => {
+  demo++;
+  const scenarios = [
+    { raw: 200, pct: 7, score: 0.12, class: "normal_dry", rssi: -62 },
+    { raw: 800, pct: 27, score: 0.34, class: "rain_rising", rssi: -71 },
+    { raw: 1700, pct: 57, score: 0.61, class: "rain_rising", rssi: -75 },
+    { raw: 2400, pct: 80, score: 0.93, class: "flash_flood", rssi: -80, distance: 12.5 },
+  ];
+  processMessage(scenarios[demo % scenarios.length]);
+}, 3000);
+*/
+</script>
+</body>
+</html>
